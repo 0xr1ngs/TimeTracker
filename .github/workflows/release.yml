@@ -3,41 +3,107 @@ name: Release Build
 on:
   push:
     tags:
-      - 'v*' # Trigger build when pushing tags like v3.0.0
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional tag name to publish a GitHub Release (e.g. v1.1.0). Leave empty for build-only.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   build:
-    name: Build & Publish Release
-    runs-on: macos-13
+    name: Build & Publish macOS Release
+    runs-on: macos-15
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Make Build Script Executable
-        run: chmod +x build.sh
+      - name: Inspect Toolchain
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          swiftc --version
 
-      - name: Compile and Bundle Application
+      - name: Determine Release Tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            SHOULD_RELEASE="true"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+            SHOULD_RELEASE="true"
+          else
+            TAG="dev-${GITHUB_SHA::7}"
+            SHOULD_RELEASE="false"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Make Scripts Executable
+        run: chmod +x build.sh Tests/run_checks.sh
+
+      - name: Compile Universal macOS App
+        env:
+          BUILD_UNIVERSAL: "1"
         run: ./build.sh
 
-      - name: Package App Bundle into ZIP
+      - name: Verify Universal Binary & Bundle
         run: |
-          zip -yr TimeTracker.zip TimeTracker.app
+          lipo -info TimeTracker.app/Contents/MacOS/TimeTracker
+          python3 Tests/check_bundle.py TimeTracker.app
 
-      - name: Create DMG Installer
+      - name: Run Unit & UI Checks
+        run: ./Tests/run_checks.sh
+
+      - name: Package ZIP, DMG & Checksums
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          hdiutil create -fs HFS+ -srcfolder TimeTracker.app -volname "TimeTracker" TimeTracker.dmg
+          mkdir -p dist dmg_stage
 
-      - name: Publish Release to GitHub
+          # Package ZIP preserving macOS bundle metadata & ad-hoc signature
+          ditto -c -k --sequesterRsrc --keepParent TimeTracker.app "dist/TimeTracker-${TAG}-macOS-universal.zip"
+
+          # Package compressed DMG with Applications drag-and-drop shortcut
+          cp -R TimeTracker.app dmg_stage/
+          ln -s /Applications dmg_stage/Applications
+          hdiutil create \
+            -volname "TimeTracker" \
+            -srcfolder dmg_stage \
+            -ov \
+            -format UDZO \
+            "dist/TimeTracker-${TAG}-macOS-universal.dmg"
+
+          # Generate SHA-256 checksums
+          (cd dist && shasum -a 256 TimeTracker-* > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimeTracker-${{ steps.meta.outputs.tag }}
+          path: dist/*
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            TimeTracker.zip
-            TimeTracker.dmg
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: TimeTracker ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
           draft: false
           prerelease: false
+          files: |
+            dist/TimeTracker-${{ steps.meta.outputs.tag }}-macOS-universal.dmg
+            dist/TimeTracker-${{ steps.meta.outputs.tag }}-macOS-universal.zip
+            dist/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

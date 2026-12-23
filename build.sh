@@ -37,15 +37,52 @@ cp Resources/AppIconReference.icns "$RESOURCES_DIR/AppIconReference.icns"
 python3 Resources/install_compiled_icon.py "$APP_DIR"
 
 echo "Compiling Swift source files..."
-SWIFT_FILES=$(find Sources -name "*.swift")
-swiftc \
-    -parse-as-library \
-    -target "$(uname -m)-apple-macosx${MACOSX_DEPLOYMENT_TARGET:-13.0}" \
-    -framework SwiftUI \
-    -framework AppKit \
-    -framework Foundation \
-    $SWIFT_FILES \
-    -o "$MACOS_DIR/$APP_NAME"
+DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+SWIFT_FILES=()
+while IFS= read -r file; do
+    SWIFT_FILES+=("$file")
+done < <(find Sources -name "*.swift" | sort)
+
+if [ "${BUILD_UNIVERSAL:-0}" = "1" ]; then
+    echo "Building Universal Binary (arm64 + x86_64) for macOS ${DEPLOYMENT_TARGET}+..."
+    TMP_BUILD_DIR="$(mktemp -d)"
+    trap 'rm -rf "$TMP_BUILD_DIR"' EXIT
+
+    swiftc \
+        -O \
+        -parse-as-library \
+        -target "arm64-apple-macosx${DEPLOYMENT_TARGET}" \
+        -framework SwiftUI \
+        -framework AppKit \
+        -framework Foundation \
+        "${SWIFT_FILES[@]}" \
+        -o "$TMP_BUILD_DIR/${APP_NAME}_arm64"
+
+    swiftc \
+        -O \
+        -parse-as-library \
+        -target "x86_64-apple-macosx${DEPLOYMENT_TARGET}" \
+        -framework SwiftUI \
+        -framework AppKit \
+        -framework Foundation \
+        "${SWIFT_FILES[@]}" \
+        -o "$TMP_BUILD_DIR/${APP_NAME}_x86_64"
+
+    lipo -create \
+        "$TMP_BUILD_DIR/${APP_NAME}_arm64" \
+        "$TMP_BUILD_DIR/${APP_NAME}_x86_64" \
+        -output "$MACOS_DIR/$APP_NAME"
+else
+    swiftc \
+        -O \
+        -parse-as-library \
+        -target "$(uname -m)-apple-macosx${DEPLOYMENT_TARGET}" \
+        -framework SwiftUI \
+        -framework AppKit \
+        -framework Foundation \
+        "${SWIFT_FILES[@]}" \
+        -o "$MACOS_DIR/$APP_NAME"
+fi
 
 echo "Signing the application bundle locally..."
 codesign -f -s - "$APP_DIR"
