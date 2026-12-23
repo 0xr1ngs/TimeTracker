@@ -76,4 +76,4 @@ python3 Tests/check_bundle.py TimeTracker.app
 
 ## CI/CD Release Pipeline
 
-GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) runs on the free `macos-15` runner whenever a `v*` tag is pushed (or via manual **Run workflow** dispatch). It compiles a Universal binary, runs bundle and unit checks, packages `.dmg` + `.zip` + `SHA256SUMS.txt`, and publishes a GitHub Release automatically.
+GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) runs on the free `macos-latest` runner whenever a `v*` tag is pushed (or via manual **Run workflow** dispatch). It compiles a Universal binary, runs bundle and unit checks, packages `.dmg` + `.zip` + `SHA256SUMS.txt`, and publishes a GitHub Release automatically.

@@ -123,7 +123,7 @@ open TimeTracker.xcodeproj
 
 ## 自动编译与发布（GitHub Actions）
 
-本仓库已配置基于 GitHub Actions 免费 `macos-15` Runner 的自动编译与发布流水线（[`.github/workflows/release.yml`](.github/workflows/release.yml)）：
+本仓库已配置基于 GitHub Actions 免费 `macos-latest` Runner 的自动编译与发布流水线（[`.github/workflows/release.yml`](.github/workflows/release.yml)）：
 
 - 推送 `v*` 格式标签（例如 `git tag v1.1.0 && git push origin v1.1.0`），或在 GitHub 仓库的 **Actions → Release Build** 页面点击 **Run workflow** 手动触发。
 - 流水线会自动执行：
