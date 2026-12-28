@@ -31,10 +31,11 @@
   - **Idle Auto-Detection**: Switches to rest after a configurable period of inactivity (1–60 min).
   - **Lunch Break Auto-Exemption**: Pauses tracking and reminders during your lunch window (10:00–16:00 in 30-min steps).
   - Daily stats roll over at 4:00 AM.
-- **Progressive Rest Reminders**:
-  - **30 min**: Quiet system notification so your flow stays uninterrupted.
-  - **60 min**: Centered floating break card with a soft chime, offering **Start break** or **Remind in 10 min**.
-  - Repeats every **15 min** after 1 hour; resets automatically on break, screen lock, or lunch break.
+- **Progressive Rest Reminders (Customizable)**:
+  - Customize both gentle and prominent reminder thresholds freely (default **30 / 60 min**; quickly switch to **15 / 45 min** or any 1–180 min schedule via presets, sliders, or steppers).
+  - **Gentle nudge**: Quiet system notification so your flow stays uninterrupted.
+  - **Prominent break card**: Centered floating break card with a soft chime, offering **Start break** or **Remind in 10 min**.
+  - Repeats every **15 min** after the prominent threshold; resets automatically on break, screen lock, or lunch break.
 - **Today Dashboard & Rotary Focus Timer**:
   - Triple progress rings (Work, Rest, Focus), AM/PM time distribution bar, and customizable daily goals.
   - Draggable rotary dial (5–60 min) + `15 / 25 / 45 / 60 min` presets, with optional macOS Focus (Do Not Disturb) sync via Apple Shortcuts (`FocusOn` / `FocusOff`).
@@ -73,7 +74,3 @@ BUILD_UNIVERSAL=1 ./build.sh
 python3 Tests/check_bundle.py TimeTracker.app
 ./Tests/run_checks.sh
 ```
-
-## CI/CD Release Pipeline
-
-GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) runs on the free `macos-latest` runner whenever a `v*` tag is pushed (or via manual **Run workflow** dispatch). It compiles a Universal binary, runs bundle and unit checks, packages `.dmg` + `.zip` + `SHA256SUMS.txt`, and publishes a GitHub Release automatically.

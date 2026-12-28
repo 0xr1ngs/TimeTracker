@@ -16,8 +16,8 @@ targets:
         CFBundleIconName: AppIconReference
         CFBundleIconFile: AppIconReference.icns
         CFBundleDisplayName: TimeTracker
-        CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.2"
+        CFBundleVersion: "7"
         LSMinimumSystemVersion: "13.0"
     settings:
       base:

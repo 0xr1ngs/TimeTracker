@@ -3,7 +3,7 @@ import SwiftUI
 struct RestPopupView: View {
     @ObservedObject var timeManager: TimeManager
     private var isEN: Bool { timeManager.appLanguage == "en" }
-    private var minutes: Int { timeManager.isReminderPreview ? 60 : Int(timeManager.currentSessionElapsed / 60) }
+    private var minutes: Int { timeManager.isReminderPreview ? timeManager.strongReminderMinutes : Int(timeManager.currentSessionElapsed / 60) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {

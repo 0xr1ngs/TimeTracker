@@ -33,6 +33,17 @@ struct AppChecks {
         assert(disabled["launchAtLogin"] as? Bool == false && disabled["restoreLoginItemAfterIdentityMigration"] == nil)
         print("PASS: identity migration preserves settings, existing choices, login preference and rollback data; runs once")
 
+        let savedGentle = UserDefaults.standard.object(forKey: "gentleReminderMinutes")
+        let savedStrong = UserDefaults.standard.object(forKey: "strongReminderMinutes")
+        defer {
+            if let savedGentle { UserDefaults.standard.set(savedGentle, forKey: "gentleReminderMinutes") }
+            else { UserDefaults.standard.removeObject(forKey: "gentleReminderMinutes") }
+            if let savedStrong { UserDefaults.standard.set(savedStrong, forKey: "strongReminderMinutes") }
+            else { UserDefaults.standard.removeObject(forKey: "strongReminderMinutes") }
+        }
+        UserDefaults.standard.removeObject(forKey: "gentleReminderMinutes")
+        UserDefaults.standard.removeObject(forKey: "strongReminderMinutes")
+
         UserDefaults.standard.setVolatileDomain([
             "restReminderEnabled": true, "idleDetectionEnabled": false,
             "lunchBreakEnabled": false, "appLanguage": "zh"
@@ -83,8 +94,30 @@ struct AppChecks {
         assert(manager.isReminderPreview && manager.isRestReminderPresented)
         manager.hideRestReminder()
         assert(!manager.isRestReminderPresented && !manager.isReminderPreview)
+
+        // Custom reminder intervals (e.g. 15 min gentle / 45 min strong)
+        manager.applyReminderPreset(gentle: 15, strong: 45)
+        assert(manager.gentleReminderMinutes == 15 && manager.strongReminderMinutes == 45)
+        assert(manager.reminderSchedule.gentleThreshold == 900 && manager.reminderSchedule.strongThreshold == 2700)
+        manager.checkReminders(sessionElapsed: 899)
+        assert(!manager.reminderSchedule.gentleDelivered)
+        manager.checkReminders(sessionElapsed: 900)
+        assert(manager.reminderSchedule.gentleDelivered && !manager.isRestReminderPresented)
+        manager.checkReminders(sessionElapsed: 2699)
+        assert(!manager.isRestReminderPresented)
+        manager.checkReminders(sessionElapsed: 2700)
+        assert(manager.isRestReminderPresented)
+        manager.beginRest()
+        manager.toggleWorkStatus()
+        // Auto-ordering when gentle is raised above strong or strong lowered below gentle
+        manager.setGentleReminderMinutes(50)
+        assert(manager.gentleReminderMinutes == 50 && manager.strongReminderMinutes > 50)
+        manager.setStrongReminderMinutes(20)
+        assert(manager.strongReminderMinutes == 20 && manager.gentleReminderMinutes < 20)
+        manager.applyReminderPreset(gentle: 30, strong: 60)
+
         NotificationCenter.default.removeObserver(observer)
-        print("PASS: real TimeManager escalation, snooze, new session, lock/unlock, preview and dismissal")
+        print("PASS: real TimeManager escalation, custom thresholds, snooze, new session, lock/unlock, preview and dismissal")
 
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)

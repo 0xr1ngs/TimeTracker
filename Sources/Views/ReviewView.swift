@@ -3,7 +3,7 @@ import SwiftUI
 struct ReviewView: View {
     @ObservedObject var timeManager: TimeManager
     private var isEN: Bool { timeManager.appLanguage == "en" }
-    private var overdue: Bool { timeManager.isWorking && timeManager.restReminderEnabled && timeManager.currentSessionElapsed >= 3600 }
+    private var overdue: Bool { timeManager.isWorking && timeManager.restReminderEnabled && timeManager.currentSessionElapsed >= timeManager.reminderSchedule.strongThreshold }
     private var accent: Color { timeManager.isWorking ? (overdue ? .orange : .blue) : .green }
 
     var body: some View {
@@ -111,7 +111,9 @@ struct ReviewView: View {
         if timeManager.isLunchBreakExempt { return isEN ? "Tracking and reminders are paused." : "此时段暂停计时和休息提醒。" }
         if !timeManager.isWorking { return isEN ? "Stretch, hydrate and rest your eyes." : "伸展一下、喝点水，看看远处。" }
         if !timeManager.restReminderEnabled { return isEN ? "Enable gentle and prominent reminders in Settings." : "可在设置中开启分级提醒。" }
-        return isEN ? "30 min · quiet notification   60 min · break card" : "30 分钟轻提醒 · 60 分钟醒目提醒"
+        return isEN
+            ? "\(timeManager.gentleReminderMinutes) min · quiet notification   \(timeManager.strongReminderMinutes) min · break card"
+            : "\(timeManager.gentleReminderMinutes) 分钟轻提醒 · \(timeManager.strongReminderMinutes) 分钟醒目提醒"
     }
 
     private func progressRing(_ progress: Double, color: Color, inset: CGFloat) -> some View {

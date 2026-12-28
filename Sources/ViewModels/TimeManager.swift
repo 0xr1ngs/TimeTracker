@@ -75,6 +75,12 @@ class TimeManager: ObservableObject {
             if !restReminderEnabled { resetReminderState() }
         }
     }
+    @AppStorage("gentleReminderMinutes") var gentleReminderMinutes: Int = RestReminderSchedule.defaultGentleMinutes {
+        didSet { syncReminderThresholds() }
+    }
+    @AppStorage("strongReminderMinutes") var strongReminderMinutes: Int = RestReminderSchedule.defaultStrongMinutes {
+        didSet { syncReminderThresholds() }
+    }
     @AppStorage("workGoalHours") var workGoalHours: Double = 8.0
     @AppStorage("restGoalMinutes") var restGoalMinutes: Double = 60.0
     @AppStorage("focusGoalSessions") var focusGoalSessions: Int = 4
@@ -113,6 +119,7 @@ class TimeManager: ObservableObject {
     init(startServices: Bool = true) {
         servicesEnabled = startServices
         self.currentDateString = TimeManager.getDateString(for: Date())
+        syncReminderThresholds()
         
         guard startServices else { return }
 
@@ -359,6 +366,37 @@ class TimeManager: ObservableObject {
     func snoozeRestReminder() {
         reminderSchedule.snooze(elapsed: currentSessionElapsed)
         hideRestReminder()
+    }
+
+    func setGentleReminderMinutes(_ minutes: Int) {
+        let clampedGentle = min(max(minutes, RestReminderSchedule.minGentleMinutes), RestReminderSchedule.maxGentleMinutes)
+        gentleReminderMinutes = clampedGentle
+        if strongReminderMinutes <= clampedGentle {
+            let bumped = min(RestReminderSchedule.maxStrongMinutes, clampedGentle + 5)
+            strongReminderMinutes = bumped > clampedGentle ? bumped : min(RestReminderSchedule.maxStrongMinutes, clampedGentle + 1)
+        }
+        syncReminderThresholds()
+    }
+
+    func setStrongReminderMinutes(_ minutes: Int) {
+        let clampedStrong = min(max(minutes, RestReminderSchedule.minStrongMinutes), RestReminderSchedule.maxStrongMinutes)
+        strongReminderMinutes = clampedStrong
+        if gentleReminderMinutes >= clampedStrong {
+            let lowered = max(RestReminderSchedule.minGentleMinutes, clampedStrong - 5)
+            gentleReminderMinutes = lowered < clampedStrong ? lowered : max(RestReminderSchedule.minGentleMinutes, clampedStrong - 1)
+        }
+        syncReminderThresholds()
+    }
+
+    func applyReminderPreset(gentle: Int, strong: Int) {
+        let normalized = RestReminderSchedule.normalizedMinutes(gentle: gentle, strong: strong)
+        gentleReminderMinutes = normalized.gentle
+        strongReminderMinutes = normalized.strong
+        syncReminderThresholds()
+    }
+
+    private func syncReminderThresholds() {
+        reminderSchedule.updateThresholds(gentleMinutes: gentleReminderMinutes, strongMinutes: strongReminderMinutes)
     }
 
     static func notificationPreviewContent(language: String) -> UNMutableNotificationContent {

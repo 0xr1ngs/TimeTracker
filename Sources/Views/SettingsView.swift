@@ -5,8 +5,22 @@ struct SettingsView: View {
     
     // Accordion expansion states
     @State private var expandedGoal: String? = nil
+    @State private var expandedReminder: String? = nil
     @State private var expandedLunchStart: Bool = false
     @State private var expandedLunchEnd: Bool = false
+
+    private struct ReminderPreset: Identifiable {
+        let gentle: Int
+        let strong: Int
+        var id: String { "\(gentle)-\(strong)" }
+    }
+
+    private let reminderPresets: [ReminderPreset] = [
+        ReminderPreset(gentle: 15, strong: 45),
+        ReminderPreset(gentle: 25, strong: 50),
+        ReminderPreset(gentle: 30, strong: 60),
+        ReminderPreset(gentle: 45, strong: 90)
+    ]
     
     // Copy clipboard status flags
     @State private var copiedOn: Bool = false
@@ -57,14 +71,53 @@ struct SettingsView: View {
                     Label(isEN ? "Rest reminders" : "开启分级休息提醒", systemImage: "bell.badge")
                 }
                 VStack(alignment: .leading, spacing: 14) {
-                    reminderRow(minutes: "30", icon: "bell", color: .blue,
-                                title: isEN ? "A gentle nudge" : "轻轻提醒一下",
-                                detail: isEN ? "A quiet system notification. Keep your flow." : "系统小窗通知，不加提示音。")
-                    reminderRow(minutes: "60", icon: "figure.walk", color: .orange,
-                                title: isEN ? "Time to recharge" : "醒目提醒，该起身了",
-                                detail: isEN ? "A centered card and one soft chime." : "居中休息卡片，配一次轻提示音。")
+                    editableReminderRow(
+                        id: "gentle",
+                        minutes: timeManager.gentleReminderMinutes,
+                        range: RestReminderSchedule.minGentleMinutes...RestReminderSchedule.maxGentleMinutes,
+                        quickValues: [10, 15, 20, 25, 30, 45],
+                        icon: "bell",
+                        color: .blue,
+                        title: isEN ? "A gentle nudge" : "轻轻提醒一下",
+                        detail: isEN ? "A quiet system notification. Keep your flow." : "系统小窗通知，不加提示音。",
+                        onChange: { timeManager.setGentleReminderMinutes($0) }
+                    )
+                    editableReminderRow(
+                        id: "strong",
+                        minutes: timeManager.strongReminderMinutes,
+                        range: RestReminderSchedule.minStrongMinutes...RestReminderSchedule.maxStrongMinutes,
+                        quickValues: [30, 45, 50, 60, 90, 120],
+                        icon: "figure.walk",
+                        color: .orange,
+                        title: isEN ? "Time to recharge" : "醒目提醒，该起身了",
+                        detail: isEN ? "A centered card and one soft chime." : "居中休息卡片，配一次轻提示音。",
+                        onChange: { timeManager.setStrongReminderMinutes($0) }
+                    )
+                    HStack(spacing: 8) {
+                        Text(isEN ? "Presets" : "快捷预设")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.secondary)
+                        ForEach(reminderPresets) { preset in
+                            let selected = timeManager.gentleReminderMinutes == preset.gentle && timeManager.strongReminderMinutes == preset.strong
+                            Button {
+                                timeManager.applyReminderPreset(gentle: preset.gentle, strong: preset.strong)
+                            } label: {
+                                Text("\(preset.gentle) / \(preset.strong)m")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundColor(selected ? .white : .secondary)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(selected ? Color.blue.gradient : Color.primary.opacity(0.06).gradient)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Spacer()
+                    }
                     Divider()
-                    Text(isEN ? "After one hour, repeat every 15 minutes. You can snooze for 10 minutes or start a break." : "超过一小时后，每 15 分钟提醒一次；可选择开始休息，或 10 分钟后再提醒。")
+                    Text(isEN
+                         ? "After \(timeManager.strongReminderMinutes) minutes, repeat every 15 minutes. You can snooze for 10 minutes or start a break."
+                         : "超过 \(timeManager.strongReminderMinutes) 分钟后，每 15 分钟提醒一次；可选择开始休息，或 10 分钟后再提醒。")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
@@ -477,19 +530,97 @@ struct SettingsView: View {
         return String(format: "%.1f %@", val, unit)
     }
     
-    // Formatting lunch times to double format: 12.5 -> 12:30, 12.0 -> 12:00
-    private func reminderRow(minutes: String, icon: String, color: Color, title: String, detail: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundColor(color)
-                .frame(width: 34, height: 34)
-                .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Text(detail).font(.system(size: 12)).foregroundColor(.secondary)
+    private func editableReminderRow(
+        id: String,
+        minutes: Int,
+        range: ClosedRange<Int>,
+        quickValues: [Int],
+        icon: String,
+        color: Color,
+        title: String,
+        detail: String,
+        onChange: @escaping (Int) -> Void
+    ) -> some View {
+        let isExpanded = expandedReminder == id
+        let valueBinding = Binding<Int>(
+            get: { minutes },
+            set: { onChange($0) }
+        )
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Button {
+                    withAnimation(.spring()) {
+                        expandedReminder = isExpanded ? nil : id
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: icon).foregroundColor(color)
+                            .frame(width: 34, height: 34)
+                            .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(.primary)
+                            Text(detail).font(.system(size: 12)).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        HStack(spacing: 4) {
+                            Text("\(minutes) min")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundColor(color)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(color.opacity(0.1), in: Capsule())
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Stepper("", value: valueBinding, in: range, step: 1)
+                    .labelsHidden()
+                    .accessibilityLabel(title)
             }
-            Spacer()
-            Text(minutes + " min").font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundColor(color)
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Slider(
+                            value: Binding(
+                                get: { Double(minutes) },
+                                set: { onChange(Int($0.rounded())) }
+                            ),
+                            in: Double(range.lowerBound)...Double(range.upperBound),
+                            step: 1
+                        )
+                        .tint(color)
+                        Text(isEN ? "\(minutes) min" : "\(minutes) 分钟")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .frame(width: 56, alignment: .trailing)
+                    }
+                    HStack(spacing: 6) {
+                        ForEach(quickValues, id: \.self) { val in
+                            Button {
+                                onChange(val)
+                            } label: {
+                                Text("\(val)m")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundColor(minutes == val ? .white : .primary)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(minutes == val ? color.gradient : Color.primary.opacity(0.06).gradient)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Spacer()
+                    }
+                }
+                .padding(.leading, 46)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
     }
 
